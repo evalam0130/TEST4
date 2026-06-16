@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Shapes Hero Challenge</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Quicksand:wght@400;700&display=swap');
+        body { 
+            font-family: 'Quicksand', sans-serif; 
+            background: #fdfcf0; 
+            margin: 0; 
+            overflow-x: hidden;
+            touch-action: manipulation; /* 減少移動瀏覽器點擊延遲 */
+        }
+        .game-font { font-family: 'Bungee', cursive; }
+        #canvas-container { 
+            width: 100%; 
+            height: 35vh; /* 使用視窗高度比例，更適合移動端 */
+            min-height: 250px;
+            cursor: move; 
+            position: relative; 
+            background: radial-gradient(circle, #f8fafc 0%, #e2e8f0 100%);
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .option-btn { transition: all 0.2s; border: 2px solid #e2e8f0; -webkit-tap-highlight-color: transparent; }
+        .option-btn:hover:not(:disabled) { border-color: #3b82f6; background-color: #eff6ff; }
+        .option-btn.active:not(:disabled) { transform: scale(0.95); } /* 點擊反饋 */
+        .option-btn.correct { background-color: #22c55e !important; border-color: #16a34a !important; color: white; }
+        .option-btn.wrong { background-color: #ef4444 !important; border-color: #dc2626 !important; color: white; opacity: 0.7; }
+        
+        @keyframes slideUp {
+            from { transform: translate(-50%, 20px); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+        .hint-box { 
+            animation: slideUp 0.3s ease-out forwards; 
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 50;
+            width: 90%;
+        }
+        canvas { display: block; width: 100% !important; height: 100% !important; }
+        
+        /* 針對手機的小調整 */
+        @media (max-width: 640px) {
+            .p-4 { padding: 0.75rem; }
+            .p-6 { padding: 1rem; }
+        }
+    </style>
+</head>
+<body class="p-4">
+    <div class="max-w-2xl mx-auto">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-4 bg-white p-4 rounded-2xl shadow-sm border-b-4 border-slate-100">
+            <div>
+                <span class="text-slate-400 font-bold uppercase text-[10px] sm:text-xs">Progress</span>
+                <div class="text-lg sm:text-xl font-black text-blue-600"><span id="curr-q">1</span> / 10</div>
+            </div>
+            <div class="text-center">
+                <h1 class="game-font text-xl sm:text-2xl text-slate-800 tracking-tighter">3D HERO</h1>
+            </div>
+            <div class="text-right">
+                <span class="text-slate-400 font-bold uppercase text-[10px] sm:text-xs">Score</span>
+                <div id="score" class="text-lg sm:text-xl font-black text-orange-500">0</div>
+            </div>
+        </div>
+
+        <!-- Main Game Area -->
+        <div id="game-container" class="bg-white rounded-3xl shadow-xl overflow-hidden border-4 border-white">
+            <!-- 3D Viewer -->
+            <div id="canvas-container">
+                <div class="absolute top-2 left-2 bg-white/70 backdrop-blur px-2 py-1 rounded text-[10px] text-slate-500 pointer-events-none z-10">
+                    DRAG TO ROTATE
+                </div>
+                
+                <div id="hint-overlay" class="hidden hint-box">
+                    <div class="bg-amber-50 border-2 border-amber-300 p-3 rounded-xl shadow-xl flex items-start gap-3">
+                        <span class="text-xl">💡</span>
+                        <div>
+                            <p class="text-[10px] font-bold text-amber-600 uppercase">Hint</p>
+                            <p id="hint-text" class="text-xs sm:text-sm text-amber-900 font-bold leading-tight"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Question Steps -->
+            <div class="p-6">
+                <!-- Step 1 -->
+                <div id="step-1" class="space-y-4">
+                    <h2 class="text-base sm:text-lg font-bold text-center text-slate-700">What is this 3D shape?</h2>
+                    <div id="name-options" class="grid grid-cols-2 gap-3"></div>
+                </div>
+
+                <!-- Step 2 -->
+                <div id="step-2" class="hidden space-y-4 sm:space-y-6">
+                    <div class="text-center mb-1">
+                        <span class="bg-blue-100 text-blue-700 px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide" id="current-shape-name">Shape Name</span>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                        <!-- Base Properties -->
+                        <div class="space-y-3">
+                            <h3 class="text-[11px] font-bold text-blue-500 uppercase flex items-center gap-2 tracking-wider">
+                                <span class="w-2 h-2 bg-blue-500 rounded-full"></span> Base Properties
+                            </h3>
+                            <select id="base-shape-sel" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-blue-400 text-sm appearance-none cursor-pointer">
+                                <option value="" disabled selected>Shape of Base</option>
+                                <option value="Triangle">Triangle</option>
+                                <option value="Quadrilateral">Quadrilateral</option>
+                                <option value="Pentagon">Pentagon</option>
+                                <option value="Circle">Circle</option>
+                                <option value="None">None</option>
+                            </select>
+                            <select id="base-count-sel" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-blue-400 text-sm appearance-none cursor-pointer">
+                                <option value="" disabled selected>Number of Bases</option>
+                                <option value="0">0</option>
+                                <option value="1">1</option>
+                                <option value="2">2</option>
+                            </select>
+                        </div>
+
+                        <!-- Lateral Properties -->
+                        <div class="space-y-3">
+                            <h3 class="text-[11px] font-bold text-orange-500 uppercase flex items-center gap-2 tracking-wider">
+                                <span class="w-2 h-2 bg-orange-500 rounded-full"></span> Lateral Properties
+                            </h3>
+                            <select id="lat-shape-sel" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-orange-400 text-sm appearance-none cursor-pointer">
+                                <option value="" disabled selected>Shape of Lateral Face</option>
+                                <option value="Triangle">Triangle</option>
+                                <option value="Rectangle">Rectangle</option>
+                                <option value="Curved Surface">Curved Surface</option>
+                            </select>
+                            <select id="lat-count-sel" class="w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-orange-400 text-sm appearance-none cursor-pointer">
+                                <option value="" disabled selected>Number of Faces</option>
+                                <option value="1">1</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                                <option value="5">5</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="prop-feedback" class="text-center text-xs font-bold h-4"></div>
+                    <button id="submit-props-btn" onclick="checkProperties()" class="w-full py-4 bg-slate-800 text-white rounded-2xl font-bold text-lg hover:bg-slate-700 transition shadow-lg active:scale-95">Submit Properties</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="result-screen" class="hidden bg-white rounded-3xl shadow-xl p-8 sm:p-10 text-center space-y-6 border-4 border-blue-100">
+            <h2 class="game-font text-3xl sm:text-4xl text-blue-600">CHALLENGE COMPLETE!</h2>
+            <div class="flex flex-col items-center">
+                <span class="text-slate-400 font-bold uppercase text-xs">Final Score</span>
+                <div class="text-7xl sm:text-8xl font-black text-orange-500" id="final-score">0</div>
+            </div>
+            <button onclick="location.reload()" class="px-10 py-4 bg-blue-600 text-white rounded-full font-bold text-xl shadow-lg hover:bg-blue-700 transition w-full active:scale-95">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Data unchanged
+        const shapeData = [
+            { name: 'Triangular Prism', type: 'prism', sides: 3, bShape: 'Triangle', bCount: '2', lShape: 'Rectangle', lCount: '3', hint: 'Two triangular bases and three rectangular sides.' },
+            { name: 'Quadrilateral Prism', type: 'prism', sides: 4, bShape: 'Quadrilateral', bCount: '2', lShape: 'Rectangle', lCount: '4', hint: 'Two 4-sided bases and four rectangular sides.' },
+            { name: 'Pentagonal Prism', type: 'prism', sides: 5, bShape: 'Pentagon', bCount: '2', lShape: 'Rectangle', lCount: '5', hint: 'Two 5-sided bases and five rectangular sides.' },
+            { name: 'Triangular Pyramid', type: 'pyramid', sides: 3, bShape: 'Triangle', bCount: '1', lShape: 'Triangle', lCount: '3', hint: 'A triangle base and three triangle sides.' },
+            { name: 'Quadrilateral Pyramid', type: 'pyramid', sides: 4, bShape: 'Quadrilateral', bCount: '1', lShape: 'Triangle', lCount: '4', hint: 'A 4-sided base and four triangle sides.' },
+            { name: 'Pentagonal Pyramid', type: 'pyramid', sides: 5, bShape: 'Pentagon', bCount: '1', lShape: 'Triangle', lCount: '5', hint: 'A 5-sided base and five triangle sides.' },
+            { name: 'Cylinder', type: 'cylinder', bShape: 'Circle', bCount: '2', lShape: 'Curved Surface', lCount: '1', hint: 'Two circular bases and a curved side.' },
+            { name: 'Cone', type: 'cone', bShape: 'Circle', bCount: '1', lShape: 'Curved Surface', lCount: '1', hint: 'One circular base and a curved side meeting at a point.' },
+            { name: 'Sphere', type: 'sphere', bShape: 'None', bCount: '0', lShape: 'Curved Surface', lCount: '1', hint: 'No flat bases; perfectly round all over.' }
+        ];
+
+        let score = 0, currentQIndex = 0, gamePool = [], currentTarget = null, hintShown = false;
+        let scene, camera, renderer, currentMesh;
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+            camera.position.set(0, 3, 10);
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(width, height);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambient);
+            const direct = new THREE.DirectionalLight(0xffffff, 0.8);
+            direct.position.set(5, 10, 7);
+            scene.add(direct);
+            
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(currentMesh) currentMesh.rotation.y += 0.01;
+            renderer.render(scene, camera);
+        }
+
+        function createMesh(data) {
+            if(currentMesh) scene.remove(currentMesh);
+            currentMesh = new THREE.Group();
+            
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0x3b82f6, 
+                shininess: 60,
+                specular: 0x555555,
+                flatShading: data.type !== 'sphere' && data.type !== 'cylinder' && data.type !== 'cone'
+            });
+
+            let geo;
+            if(data.type === 'prism') {
+                const shape = new THREE.Shape();
+                for(let i=0; i<data.sides; i++){
+                    const a = (i/data.sides)*Math.PI*2;
+                    const x = Math.cos(a)*1.5, y = Math.sin(a)*1.5;
+                    i===0 ? shape.moveTo(x, y) : shape.lineTo(x, y);
+                }
+                geo = new THREE.ExtrudeGeometry(shape, {depth: 3, bevelEnabled: false});
+                const m = new THREE.Mesh(geo, material);
+                m.rotation.x = -Math.PI/2;
+                m.position.y = -1.5;
+                currentMesh.add(m);
+            } else if(data.type === 'pyramid') {
+                geo = new THREE.ConeGeometry(2, 3.5, data.sides);
+                currentMesh.add(new THREE.Mesh(geo, material));
+            } else if(data.type === 'cylinder') {
+                geo = new THREE.CylinderGeometry(1.6, 1.6, 3.5, 32);
+                currentMesh.add(new THREE.Mesh(geo, material));
+            } else if(data.type === 'cone') {
+                geo = new THREE.ConeGeometry(1.8, 3.5, 32);
+                currentMesh.add(new THREE.Mesh(geo, material));
+            } else if(data.type === 'sphere') {
+                geo = new THREE.SphereGeometry(2.2, 64, 64);
+                currentMesh.add(new THREE.Mesh(geo, material));
+            }
+            scene.add(currentMesh);
+        }
+
+        function startGame() {
+            gamePool = [...shapeData].sort(() => Math.random() - 0.5).slice(0, 10);
+            currentQIndex = 0; score = 0;
+            updateUI();
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if(currentQIndex >= 10) { showResults(); return; }
+            currentTarget = gamePool[currentQIndex];
+            hintShown = false;
+            document.getElementById('curr-q').innerText = currentQIndex + 1;
+            document.getElementById('hint-overlay').classList.add('hidden');
+            document.getElementById('step-1').classList.remove('hidden');
+            document.getElementById('step-2').classList.add('hidden');
+            createMesh(currentTarget);
+            generateNameOptions();
+        }
+
+        function generateNameOptions() {
+            const container = document.getElementById('name-options');
+            container.innerHTML = '';
+            const opts = [currentTarget.name];
+            while(opts.length < 4) {
+                const r = shapeData[Math.floor(Math.random()*shapeData.length)].name;
+                if(!opts.includes(r)) opts.push(r);
+            }
+            opts.sort(() => Math.random() - 0.5).forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn p-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-50';
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if(opt === currentTarget.name) {
+                        const allBtns = container.querySelectorAll('button');
+                        allBtns.forEach(b => b.disabled = true);
+                        btn.classList.add('correct');
+                        score += hintShown ? 5 : 10;
+                        updateUI();
+                        setTimeout(transitionToStep2, 600);
+                    } else {
+                        btn.classList.add('wrong');
+                        hintShown = true;
+                        document.getElementById('hint-text').innerText = currentTarget.hint;
+                        document.getElementById('hint-overlay').classList.remove('hidden');
+                    }
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function transitionToStep2() {
+            document.getElementById('step-1').classList.add('hidden');
+            document.getElementById('step-2').classList.remove('hidden');
+            document.getElementById('current-shape-name').innerText = currentTarget.name;
+            document.getElementById('hint-overlay').classList.add('hidden');
+            document.getElementById('prop-feedback').innerText = "";
+            ['base-shape-sel', 'base-count-sel', 'lat-shape-sel', 'lat-count-sel'].forEach(id => {
+                const el = document.getElementById(id);
+                el.value = "";
+                el.className = 'w-full p-3 bg-slate-50 border-2 border-slate-200 rounded-xl outline-none focus:border-blue-400 text-sm appearance-none transition cursor-pointer';
+            });
+            document.getElementById('submit-props-btn').disabled = false;
+        }
+
+        function checkProperties() {
+            const ids = ['base-shape-sel', 'base-count-sel', 'lat-shape-sel', 'lat-count-sel'];
+            const ans = [currentTarget.bShape, currentTarget.bCount, currentTarget.lShape, currentTarget.lCount];
+            let allCorrect = true;
+            let filled = true;
+            
+            ids.forEach(id => { if(!document.getElementById(id).value) filled = false; });
+            if(!filled) return showSimpleMessage("Please select all properties!");
+
+            ids.forEach((id, i) => {
+                const el = document.getElementById(id);
+                el.className = 'w-full p-3 rounded-xl outline-none text-sm appearance-none transition cursor-pointer border-2';
+                if(el.value === ans[i]) {
+                    el.classList.add('border-green-500', 'bg-green-50');
+                } else {
+                    el.classList.add('border-red-500', 'bg-red-50');
+                    allCorrect = false;
+                }
+            });
+
+            if (allCorrect) {
+                document.getElementById('prop-feedback').innerText = "Perfect! Well done.";
+                document.getElementById('prop-feedback').className = "text-center text-xs font-bold h-4 text-green-600";
+                score += 20;
+                updateUI();
+                document.getElementById('submit-props-btn').disabled = true;
+                setTimeout(() => { currentQIndex++; nextQuestion(); }, 1500);
+            } else {
+                document.getElementById('prop-feedback').innerText = "Some are incorrect. Try again!";
+                document.getElementById('prop-feedback').className = "text-center text-xs font-bold h-4 text-red-500";
+                document.getElementById('hint-text').innerText = currentTarget.hint;
+                document.getElementById('hint-overlay').classList.remove('hidden');
+                score = Math.max(0, score - 2);
+                updateUI();
+            }
+        }
+
+        function updateUI() { document.getElementById('score').innerText = score; }
+        function showResults() {
+            document.getElementById('game-container').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+        }
+
+        function showSimpleMessage(msg) {
+            const temp = document.createElement('div');
+            temp.className = "fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/80 text-white px-6 py-3 rounded-full z-[100] font-bold text-sm";
+            temp.innerText = msg;
+            document.body.appendChild(temp);
+            setTimeout(() => temp.remove(), 1500);
+        }
+
+        // --- Touch & Mouse Logic ---
+        let isDragging = false, prevPos = {x:0, y:0};
+        const canvasContainer = document.getElementById('canvas-container');
+
+        const onStart = (x, y) => { isDragging = true; prevPos = {x, y}; };
+        const onMove = (x, y) => {
+            if(!isDragging || !currentMesh) return;
+            const dx = x - prevPos.x;
+            const dy = y - prevPos.y;
+            currentMesh.rotation.y += dx * 0.01;
+            currentMesh.rotation.x += dy * 0.01;
+            prevPos = {x, y};
+        };
+        const onEnd = () => { isDragging = false; };
+
+        // Mouse Events
+        canvasContainer.addEventListener('mousedown', e => onStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onEnd);
+
+        // Touch Events
+        canvasContainer.addEventListener('touchstart', e => {
+            const touch = e.touches[0];
+            onStart(touch.clientX, touch.clientY);
+            // 避免在 3D 區域內滑動時滾動整個頁面
+            if (e.target === renderer.domElement) e.preventDefault();
+        }, { passive: false });
+
+        window.addEventListener('touchmove', e => {
+            if(!isDragging) return;
+            const touch = e.touches[0];
+            onMove(touch.clientX, touch.clientY);
+            if (e.target === renderer.domElement) e.preventDefault();
+        }, { passive: false });
+
+        window.addEventListener('touchend', onEnd);
+
+        // Resize Fix
+        window.addEventListener('resize', () => {
+            const w = canvasContainer.clientWidth;
+            const h = canvasContainer.clientHeight;
+            renderer.setSize(w, h);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+        });
+
+        window.onload = () => { init3D(); startGame(); };
+    </script>
+</body>
+</html>
